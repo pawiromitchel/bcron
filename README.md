@@ -9,6 +9,7 @@ A modern command scheduler with an interactive TUI for managing scheduled tasks.
 - 🔄 **Background Daemon** - Reliable task execution with automatic polling
 - 📜 **Script Support** - Run .sh, .py, .rb, .pl, .js, .php files with auto-detection
 - 📊 **Execution History** - Full stdout/stderr logging for every execution
+- 🔔 **Desktop Notifications** - Native macOS notifications for task events (start, success, failure)
 - 🎯 **CLI & TUI** - Use whichever interface suits your workflow
 - ⚡ **Concurrent Execution** - Run up to 10 tasks simultaneously
 - 🛡️ **Protected Scheduling** - Prevents task creation without running daemon
@@ -97,6 +98,37 @@ Automatically detects interpreter from shebang or file extension:
 ```
 
 Supported: .sh, .py, .rb, .pl, .js, .php
+
+## Desktop Notifications (macOS)
+
+bcron sends native macOS notifications for task execution events:
+
+### Notification Types
+
+- 🔵 **Task Started** - When a task begins execution
+  ```
+  Title: bcron - Task Started
+  Message: Task #5 - backup started
+  ```
+
+- ✅ **Task Completed** - When a task finishes successfully
+  ```
+  Title: bcron - Task Completed ✓
+  Message: Task #5 - backup executed successfully
+  ```
+
+- ❌ **Task Failed** - When a task fails
+  ```
+  Title: bcron - Task Failed ✗
+  Message: Task #5 - backup failed to execute
+  ```
+
+### Platform Support
+
+- **macOS**: Full support via native Notification Center
+- **Linux/Windows**: Gracefully skipped (no errors)
+
+Notifications are non-blocking and won't prevent task execution if they fail.
 
 ## Configuration
 
