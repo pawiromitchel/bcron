@@ -1,5 +1,8 @@
 # bcron
 
+<img width="896" height="611" alt="SCR-20260204-krjj" src="https://github.com/user-attachments/assets/57076f3e-58c6-4b27-9e41-6fb7723061f5" />
+
+
 A modern command scheduler with an interactive TUI for managing scheduled tasks.
 
 ## Features
