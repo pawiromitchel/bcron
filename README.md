@@ -1,0 +1,163 @@
+# bcron
+
+A modern command scheduler with an interactive TUI for managing scheduled tasks.
+
+## Features
+
+- ✨ **Interactive TUI** - Beautiful split-pane interface with live task details
+- 📅 **Flexible Scheduling** - Schedule commands at specific times with timezone support
+- 🔄 **Background Daemon** - Reliable task execution with automatic polling
+- 📜 **Script Support** - Run .sh, .py, .rb, .pl, .js, .php files with auto-detection
+- 📊 **Execution History** - Full stdout/stderr logging for every execution
+- 🎯 **CLI & TUI** - Use whichever interface suits your workflow
+- ⚡ **Concurrent Execution** - Run up to 10 tasks simultaneously
+- 🛡️ **Protected Scheduling** - Prevents task creation without running daemon
+
+## Quick Start
+
+### Build
+
+```bash
+./build.sh
+```
+
+### Start the Daemon
+
+```bash
+./bin/bcron-scheduler start
+
+# Verify it's running
+./bin/bcron daemon status
+```
+
+### Launch the TUI
+
+```bash
+./bin/bcron
+```
+
+**TUI Keybindings:**
+- `n` - New task
+- `e` - Edit
+- `d` - Delete
+- `h` - History
+- `f` - Filter
+- `r` - Refresh
+- `↑/↓` - Navigate
+- `Enter` - View details
+- `q` - Quit
+
+### Or Use CLI
+
+```bash
+# Add a task
+./bin/bcron add "echo 'Hello'" --at "2026-02-05 12:00 UTC" --name "greeting"
+
+# List tasks
+./bin/bcron list
+
+# Run immediately
+./bin/bcron run 1
+
+# View logs
+./bin/bcron logs 1
+
+# View history
+./bin/bcron history 1
+```
+
+## Time Formats
+
+```bash
+# ISO 8601
+--at "2026-02-05T12:00:00Z"
+
+# With timezone
+--at "2026-02-05 12:00 UTC"
+--at "2026-02-05 14:30 EST"
+
+# Custom timezone flag
+--at "2026-02-05 12:00" --timezone "America/New_York"
+```
+
+## Command Types
+
+### Shell Commands
+```bash
+./bin/bcron add "echo 'Hello'" --at "2026-02-05 12:00 UTC" --name "test"
+./bin/bcron add "ls -la /tmp" --at "2026-02-05 13:00 UTC" --name "list"
+```
+
+### Scripts
+Automatically detects interpreter from shebang or file extension:
+
+```bash
+./bin/bcron add "./backup.sh" --at "2026-02-05 02:00 UTC" --name "backup"
+./bin/bcron add "./process_data.py" --at "2026-02-05 09:00 UTC" --name "process"
+```
+
+Supported: .sh, .py, .rb, .pl, .js, .php
+
+## Configuration
+
+- **Database**: `~/.config/bcron/bcron.db`
+- **PID File**: `~/.config/bcron/bcron.pid`
+- **Check Interval**: 30 seconds
+- **Task Timeout**: 1 hour
+- **Max Concurrent**: 10 tasks
+
+## Task Status
+
+- `pending` - Waiting to run
+- `running` - Currently executing
+- `completed` - Finished successfully
+- `failed` - Finished with error
+- `cancelled` - Manually cancelled
+
+## Daemon Commands
+
+```bash
+# Start daemon
+./bin/bcron daemon start
+
+# Stop daemon
+./bin/bcron daemon stop
+
+# Check status (shows real PID, uptime, task counts)
+./bin/bcron daemon status
+```
+
+## Troubleshooting
+
+### Daemon not running
+
+```bash
+# Check status
+./bin/bcron daemon status
+
+# Remove stale PID file if needed
+rm ~/.config/bcron/bcron.pid
+
+# Start daemon
+./bin/bcron-scheduler start
+```
+
+### Can't add tasks
+
+If you see `⚠️  Warning: Scheduler daemon is not running!`, start the daemon first:
+
+```bash
+./bin/bcron-scheduler start
+```
+
+## Documentation
+
+For detailed information, see [CLAUDE.md](./CLAUDE.md)
+
+## License
+
+MIT
+
+## Version
+
+0.1.0 - Production Ready
