@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 	command TEXT NOT NULL,
 	scheduled_time TEXT NOT NULL,
 	timezone TEXT NOT NULL DEFAULT 'UTC',
-	status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'inactive', 'deleted')),
+	status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'running', 'completed', 'failed', 'cancelled')),
 	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS executions (
 	exit_code INTEGER,
 	stdout TEXT,
 	stderr TEXT,
-	status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'running', 'completed', 'failed')),
+	status TEXT NOT NULL DEFAULT 'running' CHECK(status IN ('running', 'success', 'failed')),
 	FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 );
 `

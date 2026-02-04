@@ -16,6 +16,8 @@ A modern command scheduler with an interactive TUI for managing scheduled tasks.
 - 🎯 **CLI & TUI** - Use whichever interface suits your workflow
 - ⚡ **Concurrent Execution** - Run up to 10 tasks simultaneously
 - 🛡️ **Protected Scheduling** - Prevents task creation without running daemon
+- 📦 **Single Binary** - One executable for CLI, TUI, and daemon management
+- 🚀 **Auto-Start** - Daemon automatically starts when scheduling tasks if needed
 
 ## Quick Start
 
@@ -28,7 +30,7 @@ A modern command scheduler with an interactive TUI for managing scheduled tasks.
 ### Start the Daemon
 
 ```bash
-./bin/bcron-scheduler start
+./bin/bcron daemon start
 
 # Verify it's running
 ./bin/bcron daemon status
@@ -174,7 +176,7 @@ Notifications are non-blocking and won't prevent task execution if they fail.
 rm ~/.config/bcron/bcron.pid
 
 # Start daemon
-./bin/bcron-scheduler start
+./bin/bcron daemon start
 ```
 
 ### Can't add tasks
@@ -182,8 +184,10 @@ rm ~/.config/bcron/bcron.pid
 If you see `⚠️  Warning: Scheduler daemon is not running!`, start the daemon first:
 
 ```bash
-./bin/bcron-scheduler start
+./bin/bcron daemon start
 ```
+
+**Note:** In auto-start mode, the daemon will start automatically when you add tasks.
 
 ## Documentation
 

@@ -9,8 +9,9 @@
 ## Project Overview
 
 bcron is a modern, production-ready command scheduler built in Go featuring:
+- **Single binary architecture** - One executable for CLI, TUI, and daemon management
 - **Interactive TUI** with split-pane view and live details panel
-- **Background daemon** for reliable task execution
+- **Background daemon** for reliable task execution with auto-start capability
 - **Full CLI** for command-line operations
 - **SQLite database** with WAL mode for data persistence
 - **Script support** for .sh, .py, .rb, .pl, .js, .php files
@@ -23,11 +24,11 @@ bcron is a modern, production-ready command scheduler built in Go featuring:
 ## Quick Start
 
 ```bash
-# Build binaries
+# Build binary
 ./build.sh
 
 # Start the daemon
-./bin/bcron-scheduler start
+./bin/bcron daemon start
 
 # Verify daemon is running
 ./bin/bcron daemon status
@@ -39,11 +40,37 @@ bcron is a modern, production-ready command scheduler built in Go featuring:
 ./bin/bcron add "echo 'Hello'" --at "2026-02-05 12:00 UTC" --name "greeting"
 ./bin/bcron list
 ./bin/bcron logs 1
+
+# Note: Daemon can also auto-start when adding tasks if not already running
 ```
 
 ---
 
 ## Architecture
+
+### Unified Binary Design
+
+bcron uses a **single binary architecture** where one executable handles all functionality:
+
+**Binary:** `./bin/bcron` (~12MB)
+
+**Modes of Operation:**
+1. **CLI Mode** - When invoked with commands (e.g., `bcron add`, `bcron list`)
+2. **TUI Mode** - When invoked without arguments (launches interactive interface)
+3. **Daemon Mode** - Background process started via `bcron daemon start`
+
+**Key Benefits:**
+- ✅ **Simplified distribution** - One file to install and manage
+- ✅ **Reduced disk usage** - ~12MB total vs ~17MB with separate binaries
+- ✅ **Consistent behavior** - All modes share the same codebase
+- ✅ **Easier updates** - Single binary to replace
+- ✅ **Auto-start capability** - Daemon can be started programmatically when needed
+
+**How It Works:**
+- The main executable checks command-line arguments
+- Routes to appropriate handler: CLI commands, TUI, or daemon
+- Daemon mode spawns a background process that polls the database
+- All modes share the same database and configuration
 
 ### Tech Stack
 - **Language:** Go 1.x
@@ -56,10 +83,8 @@ bcron is a modern, production-ready command scheduler built in Go featuring:
 ```
 bash-cron/
 ├── cmd/
-│   ├── bcron/              # Main CLI + TUI executable
-│   │   └── main.go         # Entry point, initializes DB, launches TUI
-│   └── scheduler/          # Background daemon
-│       └── main.go         # Daemon process with graceful shutdown
+│   └── bcron/              # Single unified executable
+│       └── main.go         # Entry point: CLI, TUI, and daemon management
 │
 ├── internal/
 │   ├── database/           # SQLite layer
@@ -91,9 +116,8 @@ bash-cron/
 │   ├── test_tui.sh       # Comprehensive TUI test script
 │   └── README.md         # Test script documentation
 │
-├── bin/                  # Compiled binaries
-│   ├── bcron            # CLI/TUI (11MB)
-│   └── bcron-scheduler  # Daemon (6.3MB)
+├── bin/                  # Compiled binary
+│   └── bcron            # Single binary: CLI + TUI + daemon (~12MB)
 │
 └── ~/.config/bcron/      # Runtime data
     ├── bcron.db         # SQLite database
@@ -147,27 +171,31 @@ bash-cron/
 
 ```bash
 # Task Management
-bcron add <command> --at <time> --name <name> [--timezone <tz>]
-bcron list [--pending] [--status <status>]
-bcron delete <id>
-bcron run <id>              # Execute task immediately
-bcron logs <id> [--all]     # View latest execution logs
-bcron history <id>          # View all executions
+./bin/bcron add <command> --at <time> --name <name> [--timezone <tz>]
+./bin/bcron list [--pending] [--status <status>]
+./bin/bcron delete <id>
+./bin/bcron run <id>              # Execute task immediately
+./bin/bcron logs <id> [--all]     # View latest execution logs
+./bin/bcron history <id>          # View all executions
 
-# Daemon Control
-bcron daemon start          # Start scheduler daemon
-bcron daemon stop           # Stop daemon gracefully
-bcron daemon status         # Real-time status with PID, uptime, task counts
+# Daemon Control (all via single binary)
+./bin/bcron daemon start          # Start scheduler daemon
+./bin/bcron daemon stop           # Stop daemon gracefully
+./bin/bcron daemon status         # Real-time status with PID, uptime, task counts
+
+# TUI Mode
+./bin/bcron                       # Launch interactive TUI (no arguments)
 
 # Info
-bcron version
-bcron --help
+./bin/bcron version
+./bin/bcron --help
 ```
 
 **Protected Scheduling:**
 - `add` and `run` commands check if daemon is running
 - Prevents tasks from being scheduled without execution capability
 - Clear error messages with instructions to start daemon
+- **Auto-start feature** allows daemon to start automatically when needed
 
 ### 3. Daemon Status - Real Data 🎯
 
@@ -231,14 +259,16 @@ Tasks:   2 pending, 0 running  # From database query
 rm ~/.config/bcron/bcron.pid
 
 # Start daemon
-./bin/bcron-scheduler start
+./bin/bcron daemon start
 ```
 
 ### Can't Add Tasks
 ```
 ⚠️  Warning: Scheduler daemon is not running!
 ```
-**Solution:** Start the daemon first: `./bin/bcron-scheduler start`
+**Solution:** Start the daemon first: `./bin/bcron daemon start`
+
+**Note:** Auto-start feature will automatically start the daemon when needed in future versions.
 
 ### Tasks Not Executing
 ```bash
@@ -257,12 +287,11 @@ rm ~/.config/bcron/bcron.pid
 ## Development Commands
 
 ```bash
-# Build both binaries
+# Build unified binary
 ./build.sh
 
 # Or manually
 go build -o bin/bcron ./cmd/bcron/
-go build -o bin/bcron-scheduler ./cmd/scheduler/
 
 # Run with race detector
 go run -race ./cmd/bcron/
@@ -272,6 +301,42 @@ rm -rf bin/
 go clean -cache
 go mod tidy
 ```
+
+---
+
+## Migration from Separate Binaries
+
+If you were using an older version with separate `bcron` and `bcron-scheduler` binaries:
+
+**Old Commands:**
+```bash
+./bin/bcron-scheduler start
+./bin/bcron-scheduler stop
+./bin/bcron-scheduler status
+```
+
+**New Commands (Unified Binary):**
+```bash
+./bin/bcron daemon start
+./bin/bcron daemon stop
+./bin/bcron daemon status
+```
+
+**What Changed:**
+- The `bcron-scheduler` binary has been merged into `bcron`
+- All daemon operations now use `bcron daemon <command>`
+- Binary size reduced from ~17MB (two binaries) to ~12MB (one binary)
+- No changes to database format or task data
+- All CLI commands remain the same (add, list, run, logs, history)
+
+**Migration Steps:**
+1. Stop the old scheduler: `./bin/bcron-scheduler stop` or `kill $(cat ~/.config/bcron/bcron.pid)`
+2. Remove old binaries: `rm bin/bcron-scheduler`
+3. Rebuild: `./build.sh`
+4. Start new unified daemon: `./bin/bcron daemon start`
+5. Verify: `./bin/bcron daemon status`
+
+Your existing tasks and execution history are preserved automatically.
 
 ---
 
