@@ -164,6 +164,11 @@ func (s *Scheduler) executeTask(task *models.Task) error {
 		return fmt.Errorf("failed to update task status to running: %w", err)
 	}
 
+	// Send notification that task has started
+	if err := sendNotification(task.ID, task.Name, "started"); err != nil {
+		log.Printf("Warning: failed to send start notification for task %d: %v", task.ID, err)
+	}
+
 	// Create execution record
 	execution := &models.Execution{
 		TaskID:    task.ID,
@@ -198,9 +203,19 @@ func (s *Scheduler) executeTask(task *models.Task) error {
 		if result.Error != nil {
 			log.Printf("Task %d error: %v", task.ID, result.Error)
 		}
+
+		// Send failure notification
+		if err := sendNotification(task.ID, task.Name, "failed"); err != nil {
+			log.Printf("Warning: failed to send failure notification for task %d: %v", task.ID, err)
+		}
 	} else {
 		execution.Status = models.ExecutionStatusSuccess
 		log.Printf("Task %d (%s) completed successfully", task.ID, task.Name)
+
+		// Send success notification
+		if err := sendNotification(task.ID, task.Name, "completed"); err != nil {
+			log.Printf("Warning: failed to send success notification for task %d: %v", task.ID, err)
+		}
 	}
 
 	// Update execution record
