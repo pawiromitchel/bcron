@@ -12,6 +12,7 @@ import (
 
 	"github.com/mitchel/bash-cron/internal/database"
 	"github.com/mitchel/bash-cron/internal/models"
+	"github.com/mitchel/bash-cron/internal/scheduler"
 	"github.com/olekukonko/tablewriter"
 	"github.com/spf13/cobra"
 )
@@ -32,17 +33,9 @@ and a name (--name) for the task.`,
   bcron add "python script.py" --at "2026-02-10 09:00 EST" --name "run-script"`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		// Check if daemon is running before adding task
-		pidFile := getPIDFilePath()
-		running, _, _ := checkDaemonStatus(pidFile)
-
-		if !running {
-			fmt.Println("⚠️  Warning: Scheduler daemon is not running!")
-			fmt.Println("Tasks will not execute until the daemon is started.")
-			fmt.Println()
-			fmt.Println("Start the daemon with: bcron daemon start")
-			fmt.Println()
-			return fmt.Errorf("daemon not running - task not added")
+		// Ensure daemon is running (auto-start if needed)
+		if err := EnsureDaemonRunning(); err != nil {
+			return fmt.Errorf("daemon not available: %w", err)
 		}
 
 		command := args[0]
@@ -244,16 +237,9 @@ var RunTaskCmd = &cobra.Command{
   bcron run 42`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		// Check if daemon is running
-		pidFile := getPIDFilePath()
-		running, _, _ := checkDaemonStatus(pidFile)
-
-		if !running {
-			fmt.Println("⚠️  Error: Scheduler daemon is not running!")
-			fmt.Println("Cannot execute task without the daemon.")
-			fmt.Println()
-			fmt.Println("Start the daemon with: bcron daemon start")
-			return fmt.Errorf("daemon not running")
+		// Ensure daemon is running (auto-start if needed)
+		if err := EnsureDaemonRunning(); err != nil {
+			return fmt.Errorf("daemon not available: %w", err)
 		}
 
 		taskID, err := strconv.ParseInt(args[0], 10, 64)
@@ -463,17 +449,68 @@ var DaemonStartCmd = &cobra.Command{
   bcron daemon start --foreground`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		foreground, _ := cmd.Flags().GetBool("foreground")
+		pidFile := getPIDFilePath()
+
+		// Check if daemon is already running
+		running, pid, _ := checkDaemonStatus(pidFile)
+		if running {
+			fmt.Printf("Daemon is already running (PID: %d)\n", pid)
+			return nil
+		}
 
 		if foreground {
+			// Run daemon in foreground mode (blocks until shutdown)
 			fmt.Println("Starting scheduler daemon in foreground mode...")
 			fmt.Println("Press Ctrl+C to stop.")
-			// TODO: Start daemon in foreground
-		} else {
-			fmt.Println("Starting scheduler daemon in background...")
-			// TODO: Start daemon as background process
-			fmt.Println("Daemon started successfully.")
-			fmt.Println("\nUse 'bcron daemon status' to check if it's running.")
+
+			// Get database connection
+			db, err := database.GetDB()
+			if err != nil {
+				return fmt.Errorf("failed to get database connection: %w", err)
+			}
+
+			// Create and start daemon
+			daemon := scheduler.NewDaemon(db, pidFile)
+
+			// Start the daemon (blocks until shutdown)
+			if err := daemon.Start(); err != nil {
+				return fmt.Errorf("daemon error: %w", err)
+			}
+
+			return nil
 		}
+
+		// Start daemon in background
+		fmt.Println("Starting scheduler daemon in background...")
+
+		// Get the current binary path
+		binaryPath, err := os.Executable()
+		if err != nil {
+			return fmt.Errorf("failed to determine binary path: %w", err)
+		}
+
+		// Use self-exec with --daemon-mode flag
+		startCmd := exec.Command(binaryPath, "--daemon-mode", "--daemon-pid-file", pidFile)
+		startCmd.Stdout = nil
+		startCmd.Stderr = nil
+		startCmd.Stdin = nil
+
+		if err := startCmd.Start(); err != nil {
+			return fmt.Errorf("failed to start daemon: %w", err)
+		}
+
+		// Don't wait for the process (let it run in background)
+		go startCmd.Wait()
+
+		// Wait briefly and verify
+		time.Sleep(2 * time.Second)
+		running, pid, err = checkDaemonStatus(pidFile)
+		if !running {
+			return fmt.Errorf("daemon failed to start: %v", err)
+		}
+
+		fmt.Printf("Daemon started successfully (PID: %d)\n", pid)
+		fmt.Println("\nUse 'bcron daemon status' to check status.")
 
 		return nil
 	},
@@ -486,11 +523,54 @@ var DaemonStopCmd = &cobra.Command{
 	Long:  `Stop the running scheduler daemon.`,
 	Example: `  bcron daemon stop`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		// TODO: Stop daemon
-		fmt.Println("Stopping scheduler daemon...")
-		fmt.Println("Daemon stopped successfully.")
+		pidFile := getPIDFilePath()
 
-		return nil
+		// Check if daemon is running
+		running, pid, err := checkDaemonStatus(pidFile)
+		if !running {
+			fmt.Println("Daemon is not running")
+			if err != nil {
+				fmt.Printf("(Reason: %v)\n", err)
+			}
+			return nil
+		}
+
+		fmt.Printf("Stopping scheduler daemon (PID: %d)...\n", pid)
+
+		// Find the process
+		process, err := os.FindProcess(pid)
+		if err != nil {
+			return fmt.Errorf("failed to find process: %w", err)
+		}
+
+		// Send SIGTERM for graceful shutdown
+		if err := process.Signal(syscall.SIGTERM); err != nil {
+			return fmt.Errorf("failed to send stop signal: %w", err)
+		}
+
+		// Wait for daemon to stop (with timeout)
+		timeout := time.After(30 * time.Second)
+		ticker := time.NewTicker(500 * time.Millisecond)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-timeout:
+				fmt.Println("Warning: Daemon did not stop gracefully, force killing...")
+				process.Signal(syscall.SIGKILL)
+				return fmt.Errorf("daemon stop timeout")
+			case <-ticker.C:
+				// Check if still running
+				err := process.Signal(syscall.Signal(0))
+				if err != nil {
+					// Process is gone
+					fmt.Println("Daemon stopped successfully.")
+					// Clean up stale PID file if it exists
+					os.Remove(pidFile)
+					return nil
+				}
+			}
+		}
 	},
 }
 
@@ -559,6 +639,47 @@ func getPIDFilePath() string {
 		}
 	}
 	return pidFile
+}
+
+// EnsureDaemonRunning checks if daemon is running and auto-starts it if not
+// This is exported so it can be called from main.go for TUI auto-start
+func EnsureDaemonRunning() error {
+	pidFile := getPIDFilePath()
+	running, _, _ := checkDaemonStatus(pidFile)
+
+	if running {
+		return nil // Already running
+	}
+
+	// Daemon not running, auto-start it
+	fmt.Println("Scheduler daemon is not running. Starting it now...")
+
+	// Use self-exec with --daemon-mode flag
+	selfPath := os.Args[0]
+	cmd := exec.Command(selfPath, "--daemon-mode")
+	cmd.Stdout = nil
+	cmd.Stderr = nil
+	cmd.Stdin = nil
+
+	// Start in background (detached)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("failed to start daemon: %w", err)
+	}
+
+	// Don't wait for the process to finish (let it run in background)
+	go cmd.Wait()
+
+	// Wait briefly to ensure daemon starts successfully
+	time.Sleep(2 * time.Second)
+
+	// Verify daemon is now running
+	running, pid, err := checkDaemonStatus(pidFile)
+	if !running {
+		return fmt.Errorf("daemon failed to start: %v", err)
+	}
+
+	fmt.Printf("Daemon started successfully (PID: %d)\n\n", pid)
+	return nil
 }
 
 // checkDaemonStatus checks if the daemon is running

@@ -297,10 +297,3 @@ func (s *Scheduler) CancelTask(taskID int64) error {
 	// Update task status
 	return s.updateTaskStatus(taskID, models.StatusCancelled)
 }
-
-// GetRunningTaskCount returns the number of currently running tasks
-func (s *Scheduler) GetRunningTaskCount() int {
-	s.runningTasksMu.RLock()
-	defer s.runningTasksMu.RUnlock()
-	return len(s.runningTasks)
-}
