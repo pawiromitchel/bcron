@@ -189,6 +189,54 @@ If you see `⚠️  Warning: Scheduler daemon is not running!`, start the daemon
 
 **Note:** In auto-start mode, the daemon will start automatically when you add tasks.
 
+## MCP Server
+
+bcron ships with an [MCP](https://modelcontextprotocol.io) server so AI assistants (Claude, etc.) can schedule and manage tasks directly.
+
+### Setup
+
+```bash
+cd mcp
+uv run bcron-mcp
+```
+
+Or with pip:
+
+```bash
+cd mcp
+pip install .
+bcron-mcp
+```
+
+### Claude Desktop Config
+
+Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "bcron": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/bash-cron/mcp", "run", "bcron-mcp"]
+    }
+  }
+}
+```
+
+### Available Tools
+
+| Tool | Description |
+|------|-------------|
+| `schedule_task` | Schedule a command to run at a specific time |
+| `list_tasks` | List all tasks (optionally filtered by status) |
+| `get_task` | Get a single task by ID or name |
+| `get_task_logs` | Get stdout/stderr from the latest execution |
+| `cancel_task` | Cancel a pending task |
+| `daemon_status` | Check if the scheduler daemon is running |
+| `daemon_start` | Start the scheduler daemon |
+
+> **Note:** Update `BCRON_BIN` in `mcp/server.py` to point to your bcron binary if it's not at the default path.
+
 ## Documentation
 
 For detailed information, see [CLAUDE.md](./CLAUDE.md)
